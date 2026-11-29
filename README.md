@@ -4,7 +4,7 @@ Assistant documentaire pour techniciens de maintenance. Il répond à partir de 
 (texte, tableaux, images) avec des références vérifiables (document, page, élément).
 Il ne pilote aucun équipement et ne remplace pas un technicien habilité.
 
-Stack : LlamaIndex + PyMuPDF · BGE-M3 · CLIP · PGVector (PostgreSQL) · Qwen2.5 / Qwen2.5-VL via Ollama · LangChain · Streamlit · FastAPI.
+Stack : LlamaIndex + PyMuPDF · BGE-M3 · CLIP · PGVector (PostgreSQL) · Qwen3-VL via Ollama · LangChain · Streamlit · FastAPI.
 
 ## Installation
 
@@ -16,9 +16,8 @@ docker compose up -d
 # 2. OCR (pages scannées)
 brew install tesseract          # Linux : apt install tesseract-ocr
 
-# 3. Modèles Ollama
-ollama pull qwen2.5:7b
-ollama pull qwen2.5vl:7b
+# 3. Modèle Ollama (texte + vision, appel d'outils)
+ollama pull qwen3-vl:4b-instruct      # sur GPU : un modèle 7B, à déclarer dans .env
 
 # 4. Python (3.10–3.12)
 python3.11 -m venv .venv && source .venv/bin/activate
@@ -48,11 +47,33 @@ Au premier lancement, BGE-M3 (~2,2 Go) et CLIP (~600 Mo) sont téléchargés dep
 |---|---|---|
 | *Attention Is All You Need* (Vaswani et al.) | `attention is all you need.pdf` | versionné dans le dépôt |
 | Manuel Pentair/Berkeley F00637 — pompe centrifuge sur châssis | `pentair_pompe_centrifuge_F00637.pdf` | [pentair.com](https://www.pentair.com/content/dam/extranet/web/nam/berkeley/manuals/f00637-frame-mounted-centrfugal-pump-iom.pdf) (droits réservés, non versionné) |
+| Manuel de service Gardner Denver K75-100B — compresseur à vis | `gardner_denver_compresseur_K75-100B.pdf` | [Gardner Denver 13-28-612](https://azure-na-assets.contentstack.com/v3/assets/blt5f5f0b1112837787/bltc986436da36f52d3/68bed5d2a537956788864e8d/13-28-612-a-service-dv.pdf) (droits réservés, non versionné) |
 
 ```bash
 curl -L -o data/pdfs/pentair_pompe_centrifuge_F00637.pdf \
   https://www.pentair.com/content/dam/extranet/web/nam/berkeley/manuals/f00637-frame-mounted-centrfugal-pump-iom.pdf
+curl -L -o data/pdfs/gardner_denver_compresseur_K75-100B.pdf \
+  https://azure-na-assets.contentstack.com/v3/assets/blt5f5f0b1112837787/bltc986436da36f52d3/68bed5d2a537956788864e8d/13-28-612-a-service-dv.pdf
 ```
+
+Chaque document est décrit dans `config/documents.yaml` (titre, type d'équipement, version,
+groupes autorisés). Ces métadonnées sont copiées dans chaque passage indexé.
+
+## Droits d'accès
+
+| Profil (`config/users.yaml`) | Groupes | Documents visibles |
+|---|---|---|
+| `tech_pompes` | `maint_pompes` | manuel de la pompe |
+| `tech_compresseurs` | `maint_compresseurs` | manuel du compresseur |
+| `responsable` | `maint_pompes`, `maint_compresseurs` | les deux manuels |
+| `chercheur` | `recherche` | *Attention Is All You Need* |
+| `admin` | `admin` | tous ; seul profil autorisé à indexer |
+
+- Le filtre de groupes est appliqué dans la requête PGVector, avant la génération : un
+  passage non autorisé n'atteint jamais le LLM.
+- Refus par défaut : un document absent du catalogue n'est visible que par `admin`.
+- V1 : le profil est choisi dans l'interface (paramètre `user` de l'API). L'authentification
+  est prévue à l'étape 4.
 
 ## Utilisation
 
@@ -64,16 +85,21 @@ python -m maintidoc.ingestion.run "data/pdfs/attention is all you need.pdf"
 # Interface
 streamlit run src/maintidoc/app/streamlit_app.py
 
-# API (optionnel)
+# API (optionnel) — chaque requête indique un profil : ?user=tech_pompes
 uvicorn maintidoc.api.main:app --reload
 
-# Tests (extraction, garde-fou)
+# Tests unitaires (extraction, garde-fou, droits d'accès)
 pytest
 
 # Évaluation des questions de référence (rapport dans reports/)
 python scripts/eval_questions.py --docs attention_is_all_you_need
 python scripts/eval_questions.py --questions tests/questions_pompe.yaml \
     --docs pentair_pompe_centrifuge_F00637
+python scripts/eval_questions.py --questions tests/questions_compresseur.yaml \
+    --docs gardner_denver_compresseur_K75-100B
+
+# Tests documentaires et d'accès (L1.6) ; --e2e ajoute des réponses complètes
+python scripts/test_acces.py --e2e
 ```
 
 Vérifier le contenu de la base :
@@ -88,20 +114,23 @@ docker exec -it maintidoc-db psql -U maintidoc -c \
 ```
 data/pdfs/            PDF à indexer
 data/images/          images extraites (générées)
-prompts/              prompts versionnés (answer_v1, image_caption_v1)
+prompts/              prompts versionnés (réponse, agent, description d'image, OCR, reformulation)
+config/               catalogue documentaire et profils (droits d'accès)
+livrables/            note de cadrage (L1.1), note technique
 docker/init.sql       extension pgvector
 src/maintidoc/
   config.py           paramètres (.env)
+  access.py           droits d'accès (catalogue, profils, validation des filtres)
   ingestion/          parse_pdf · captions (VLM) · index (PGVector) · run
   retrieval/          stores · clip_encoder · search
   rag/pipeline.py     RAG simple
   agent/              outils + agent LangChain
   api/main.py         FastAPI
-  app/                interface Streamlit
+  app/                interface Streamlit (+ avatars SVG animés)
   safety/guard.py     garde-fou : refus des demandes d'action sur un équipement
   llm.py              accès au LLM local (Ollama)
-scripts/              évaluation des questions de référence
-reports/              rapports d'évaluation
+scripts/              évaluation des questions de référence, tests d'accès
+reports/              rapports d'évaluation et de tests d'accès
 tests/                tests + questions de référence
 ```
 
@@ -111,9 +140,9 @@ tests/                tests + questions de référence
 |---|---|---|
 | Texte | PyMuPDFReader (LlamaIndex), découpage en passages | `text` |
 | Tableaux « style LaTeX » (filets horizontaux) | ancrage sur la légende « Table N: » | `table` |
-| Tableaux à bordures | `find_tables()` de PyMuPDF | `table` |
+| Tableaux à bordures | `find_tables()` de PyMuPDF + titre lu juste au-dessus (ex. « Fault: … ») | `table` |
 | Images bitmap | extraction + description VLM + vecteur CLIP | `image_description` |
-| Figures vectorielles (« FIGURE N ») | rendu de la zone de dessin + description VLM + CLIP | `image_description` |
+| Figures vectorielles (« FIGURE N », « Figure 2-7 ») | rendu de la zone de dessin + description VLM + CLIP | `image_description` |
 | Pages scannées | OCR Tesseract (sinon transcription VLM) | `text` (`ocr: true`) |
 
 Les descriptions d'images sont mises en cache (`data/images/<document>/captions.json`).
@@ -126,4 +155,5 @@ Une réindexation ne rappelle donc pas le VLM.
 | `data_maintidoc_text` | 1024 (BGE-M3) | passages `text`, tableaux `table`, descriptions `image_description` |
 | `data_maintidoc_images` | 512 (CLIP) | vecteurs CLIP des images |
 
-Métadonnées : `doc_name` (identifiant du document), `source`, `page`, `type`, `element_id` (+ `image_path`, `caption` pour les images).
+Métadonnées : `doc_name` (identifiant du document), `source`, `page`, `type`, `element_id`,
+`title`, `equipment_type`, `version`, `access_groups` (+ `image_path`, `caption` pour les images).

@@ -3,10 +3,12 @@ from functools import lru_cache
 
 from langchain_ollama import ChatOllama
 
-from maintidoc.config import LLM_NUM_CTX, OLLAMA_BASE_URL, OLLAMA_LLM
+from maintidoc.config import (LLM_NUM_CTX, OLLAMA_BASE_URL, OLLAMA_KEEP_ALIVE, OLLAMA_LLM,
+                              OLLAMA_TIMEOUT)
 
 
 @lru_cache
 def get_llm(temperature: float = 0.0, num_predict: int | None = None) -> ChatOllama:
     return ChatOllama(model=OLLAMA_LLM, base_url=OLLAMA_BASE_URL, temperature=temperature,
-                      num_ctx=LLM_NUM_CTX, num_predict=num_predict)
+                      num_ctx=LLM_NUM_CTX, num_predict=num_predict, keep_alive=OLLAMA_KEEP_ALIVE,
+                      client_kwargs={"timeout": OLLAMA_TIMEOUT})

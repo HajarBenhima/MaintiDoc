@@ -2,9 +2,9 @@
 (OCR) des pages scannées."""
 import ollama
 
-from maintidoc.config import OLLAMA_BASE_URL, OLLAMA_VLM, load_prompt
+from maintidoc.config import OLLAMA_BASE_URL, OLLAMA_KEEP_ALIVE, OLLAMA_TIMEOUT, OLLAMA_VLM, load_prompt
 
-_client = ollama.Client(host=OLLAMA_BASE_URL)
+_client = ollama.Client(host=OLLAMA_BASE_URL, timeout=OLLAMA_TIMEOUT)
 
 
 def describe_image(path: str, page_text_hint: str = "",
@@ -14,7 +14,7 @@ def describe_image(path: str, page_text_hint: str = "",
         # La légende et le titre de section se trouvent souvent dans le texte de la page
         msg += f"\nContexte de la page (peut contenir la légende) : {page_text_hint[:800]}"
     r = _client.chat(model=OLLAMA_VLM, options={"temperature": 0, "num_predict": max_tokens,
-                              "repeat_penalty": 1.15},
+                              "repeat_penalty": 1.15}, keep_alive=OLLAMA_KEEP_ALIVE,
                      messages=[{"role": "user", "content": msg, "images": [path]}])
     return r["message"]["content"].strip()
 

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from maintidoc.access import ADMIN, catalogue, user_groups, users
 from maintidoc.app.mascot import mascot_b64, user_b64
 from maintidoc.config import PDF_DIR
 
@@ -22,6 +23,11 @@ EXAMPLES = {
         "Quelle figure montre la vue éclatée de la pompe ?",
         "Comment vérifier l'alignement de l'accouplement ?",
     ],
+    "gardner_denver_compresseur_K75-100B": [
+        "Le compresseur n'atteint pas la pression réseau : que vérifier ?",
+        "Tous les combien faut-il changer le filtre à air ?",
+        "Comment remplacer la cartouche du filtre à huile ?",
+    ],
     "attention_is_all_you_need": [
         "Décris l'architecture du Transformer (Figure 1).",
         "Quel score BLEU obtient le Transformer (big) en anglais-allemand ?",
@@ -33,7 +39,7 @@ st.html("""
 .block-container { padding-top: 4.5rem; max-width: 1100px; }
 
 /* Cartouche : en-tête inspiré du cartouche des plans techniques */
-.cartouche { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr;
+.cartouche { display: grid; grid-template-columns: 2fr 1fr 1.3fr 1fr;
   border: 2px solid #1F2A33; background: #FFFFFF; margin-bottom: 1.5rem; }
 .cartouche > div { padding: .55rem .9rem; border-left: 1px solid #1F2A33; }
 .cartouche > div:first-child { border-left: none; }
@@ -97,66 +103,85 @@ st.html("""
    .replace("{BOT_SMALL}", mascot_b64("idle"))
    .replace("{BOT_THINKING}", mascot_b64("thinking")))
 
-if "session_id" not in st.session_state:
+def reset_conversation():
     st.session_state.session_id = str(uuid.uuid4())
     st.session_state.history = []
 
+
+if "session_id" not in st.session_state:
+    reset_conversation()
+
+
 def _label(doc_name: str) -> str:
+    title = catalogue().get(doc_name, {}).get("titre")
+    if title:
+        return title
     text = doc_name.replace("_", " ")
     return text[:1].upper() + text[1:]
 
 
 # --------------------------------------------------------------------- barre latérale
 with st.sidebar:
-    st.subheader(":material/folder_open: Documents")
-    pdf = st.file_uploader("Ajouter un PDF", type="pdf")
-    captions = st.checkbox("Décrire les images avec le modèle de vision", value=True,
-                           help="Plus lent, mais les figures deviennent interrogeables.")
-    if pdf and st.button("Indexer le document", type="primary", icon=":material/upload_file:",
-                         width="stretch"):
-        dest = Path(PDF_DIR) / pdf.name          # garde le nom d'origine pour les citations
-        dest.write_bytes(pdf.getbuffer())
-        from maintidoc.ingestion.run import ingest
-        with st.status("Indexation en cours", expanded=False) as status:
-            stats = ingest(str(dest), with_captions=captions)
-            status.update(label="Document indexé", state="complete")
-            st.json(stats)
+    st.subheader(":material/badge: Profil")
+    profiles = users()
+    user = st.selectbox("Profil", list(profiles), format_func=lambda u: profiles[u]["nom"],
+                        label_visibility="collapsed", on_change=reset_conversation,
+                        help="Démonstration des droits d'accès : chaque profil ne voit que "
+                             "les documents de ses groupes. Changer de profil efface la "
+                             "conversation.")
+    groups = user_groups(user)
 
+    st.subheader(":material/folder_open: Documents")
     from maintidoc.retrieval.stores import list_documents
     try:
-        available = list_documents()
+        available = list_documents(groups)
     except Exception as e:                      # base non démarrée
         available = []
         st.error(f"Base PGVector inaccessible. Lancez `docker compose up -d`.\n\n{e}")
-    st.caption("Documents interrogés")
+    if not available:
+        st.caption("Aucun document accessible pour ce profil.")
     doc_names = [d for d in available
-                 if st.checkbox(_label(d), value=True, key=f"doc_{d}")]
+                 if st.checkbox(_label(d), value=True, key=f"doc_{user}_{d}")]
     if available and not doc_names:
         st.warning("Sélectionnez au moins un document pour poser une question.",
                    icon=":material/info:")
 
+    if ADMIN in groups:                         # indexation réservée à l'administrateur
+        with st.expander("Ajouter un document", icon=":material/upload_file:"):
+            pdf = st.file_uploader("PDF", type="pdf", label_visibility="collapsed")
+            captions = st.checkbox("Décrire les images avec le modèle de vision", value=True,
+                                   help="Plus lent, mais les figures deviennent interrogeables.")
+            st.caption("Les droits d'accès viennent de config/documents.yaml. "
+                       "Un document absent du catalogue n'est visible que par l'administrateur.")
+            if pdf and st.button("Indexer le document", type="primary", width="stretch"):
+                dest = Path(PDF_DIR) / Path(pdf.name).name
+                dest.write_bytes(pdf.getbuffer())
+                from maintidoc.ingestion.run import ingest
+                with st.status("Indexation en cours", expanded=False) as status:
+                    stats = ingest(str(dest), with_captions=captions)
+                    status.update(label="Document indexé", state="complete")
+                    st.json(stats)
+
     st.subheader(":material/tune: Mode de réponse")
     mode = st.radio("Mode de réponse", list(MODES), captions=list(MODES.values()),
                     label_visibility="collapsed")
-    if st.button("Nouvelle conversation", icon=":material/restart_alt:",
-                 width="stretch"):
-        st.session_state.session_id = str(uuid.uuid4())
-        st.session_state.history = []
+    st.button("Nouvelle conversation", icon=":material/restart_alt:", width="stretch",
+              on_click=reset_conversation)
 
     st.divider()
     st.caption(":material/shield: Aide documentaire uniquement. MaintiDoc ne pilote aucun "
                "équipement et ne remplace pas un technicien habilité.")
 
 # ------------------------------------------------------------------------ en-tête
-n_questions = sum(m["role"] == "user" for m in st.session_state.history)
 st.html(f"""
 <div class="cartouche">
   <div><span class="c-name">MaintiDoc</span>
        <span class="c-sub">Assistant documentaire de maintenance</span></div>
   <div><span class="c-k">Documents interrogés</span>
        <span class="c-v">{len(doc_names)} sur {len(available)}</span></div>
+  <div><span class="c-k">Profil</span>
+       <span class="c-v">{html.escape(profiles[user]["nom"])}</span></div>
   <div><span class="c-k">Mode</span><span class="c-v">{html.escape(mode)}</span></div>
-  <div><span class="c-k">Questions posées</span><span class="c-v">{n_questions}</span></div>
 </div>
 """)
 
@@ -228,9 +253,10 @@ if q:
         with st.spinner("Recherche dans la documentation"):
             if mode == "Agent":
                 from maintidoc.agent.agent import ask
-                r = ask(q, thread_id=st.session_state.session_id, doc_names=doc_names)
+                r = ask(q, thread_id=f"{user}:{st.session_state.session_id}",
+                        doc_names=doc_names, groups=groups)
             else:
                 from maintidoc.rag.pipeline import answer
-                r = answer(q, doc_names=doc_names)
+                r = answer(q, doc_names=doc_names, groups=groups)
     st.session_state.history.append({"role": "assistant", "content": r["answer"], "extra": r})
     st.rerun()              # affiche la réponse, met à jour le cartouche, masque les exemples

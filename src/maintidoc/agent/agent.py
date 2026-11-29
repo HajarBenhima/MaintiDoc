@@ -6,11 +6,11 @@ from langchain.agents import create_agent
 from langgraph.checkpoint.memory import InMemorySaver
 
 from maintidoc.agent.tools import TOOLS
-from maintidoc.config import load_prompt
+from maintidoc.config import ANSWER_MAX_TOKENS, load_prompt
 from maintidoc.llm import get_llm
 from maintidoc.safety.guard import is_action_request, refusal_response
 
-PROMPT = load_prompt("agent_v2")
+PROMPT = load_prompt("agent_v3")
 RETRY = ("Tu as répondu sans consulter les documents. Utilise d'abord un outil de recherche, "
          "puis réponds à la question : {question}")
 _NEGATIVE = re.compile(r"\b(aucune?|introuvable|pas trouvé|ne (?:peux|sais) pas|"
@@ -31,15 +31,18 @@ def _needs_search(msgs, start: int) -> bool:
 
 @lru_cache
 def get_agent():
-    return create_agent(model=get_llm(0.0), tools=TOOLS, system_prompt=PROMPT["system"],
+    return create_agent(model=get_llm(0.0, ANSWER_MAX_TOKENS), tools=TOOLS, system_prompt=PROMPT["system"],
                         checkpointer=InMemorySaver())
 
 
 def ask(question: str, thread_id: str = "default",
-        doc_names: list[str] | None = None) -> dict:
+        doc_names: list[str] | None = None, groups: list[str] | None = None) -> dict:
+    """groups : groupes d'accès de l'utilisateur, imposés aux outils (None = administration).
+    thread_id doit être propre à l'utilisateur : la mémoire contient les extraits lus."""
     if is_action_request(question):          # garde-fou avant tout appel au LLM
         return refusal_response()
-    config = {"configurable": {"thread_id": thread_id, "doc_names": doc_names},
+    config = {"configurable": {"thread_id": thread_id, "doc_names": doc_names,
+                               "groups": groups},
               "recursion_limit": 12}
     msgs = get_agent().invoke({"messages": [{"role": "user", "content": question}]},
                               config=config)["messages"]

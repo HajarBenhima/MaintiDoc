@@ -22,11 +22,14 @@ import pymupdf
 from llama_index.core import Document
 from llama_index.readers.file import PyMuPDFReader
 
+from maintidoc.access import document_metadata
 from maintidoc.config import IMAGE_DIR
 
 MIN_IMG_SIZE = 100       # ignore logos / icônes
 CAPTION_RE = re.compile(r"^(Table|Tableau)\s+(\d+)\s*[:.]", re.IGNORECASE)
-FIGURE_RE = re.compile(r"^(Figure|Fig\.|Schéma)\s*(\d+)\s*(?:[:.]|$)", re.IGNORECASE)
+# « Figure 3: », « FIGURE 3 » (seule sur sa ligne) ou numérotation par chapitre « Figure 2-11A »
+FIGURE_RE = re.compile(r"^(?:Figure|Fig\.|Schéma)\s*(?:(\d+-\d+[A-Z]?)\b|(\d+)\s*(?:[:.]|$))",
+                       re.IGNORECASE)
 FIG_MAX_GAP = 60         # écart max (pt) entre une légende de figure et son dessin
 FIG_MIN_SIZE = 40        # taille min (pt) d'un groupe de tracés
 RENDER_DPI = 150
@@ -37,6 +40,7 @@ OCR_LANG = os.getenv("OCR_LANG", "eng")   # ex. "eng+fra" si le pack français e
 RULE_MAX_GAP = 90        # écart max (pt) entre deux filets d'un même tableau
 CAPTION_MAX_GAP = 40     # écart max (pt) entre la légende et le premier filet
 COL_GAP = 8              # écart horizontal (pt) qui sépare deux colonnes
+TITLE_MAX_GAP = 30       # écart max (pt) entre un tableau et la ligne de titre au-dessus
 
 
 @dataclass
@@ -127,6 +131,25 @@ def _caption_tables(page) -> list[tuple[str, str, pymupdf.Rect]]:
     return found
 
 
+def _title_above(page, bbox: pymupdf.Rect, tables: list[pymupdf.Rect]) -> str:
+    """Ligne de texte juste au-dessus d'un tableau (ex. « Fault: Unit will not start »).
+    Sans elle, un tableau « cause / remède » ne dit pas à quelle panne il répond.
+    Les lignes situées dans un autre tableau sont ignorées."""
+    best = None
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            r = pymupdf.Rect(line["bbox"])
+            text = "".join(span["text"] for span in line["spans"]).strip()
+            gap = bbox.y0 - r.y1
+            if not text or not (0 <= gap <= TITLE_MAX_GAP) or r.x1 < bbox.x0 or r.x0 > bbox.x1:
+                continue
+            if any(t.intersects(r + (2, 2, -2, -2)) for t in tables):
+                continue
+            if best is None or gap < best[0]:
+                best = (gap, text)
+    return best[1][:200] if best else ""
+
+
 def _extract_tables(page, pno: int, base_meta: dict) -> list[Document]:
     docs = []
     caption_rects = []
@@ -139,16 +162,21 @@ def _extract_tables(page, pno: int, base_meta: dict) -> list[Document]:
                       "element_id": f"table_{num}", "caption": caption[:300]},
         ))
     # Tableaux à bordures non déjà couverts par la méthode légende
-    for t_idx, tab in enumerate(page.find_tables().tables):
+    found = page.find_tables().tables
+    table_rects = [pymupdf.Rect(t.bbox) for t in found]
+    for t_idx, tab in enumerate(found):
         bbox = pymupdf.Rect(tab.bbox)
         if any(bbox.intersects(r) for r in caption_rects):
             continue
         md = tab.to_markdown()
         if md.strip():
+            title = _title_above(page, bbox, table_rects)
+            head = f"Tableau (page {pno}) — {title} :" if title else f"Tableau (page {pno}) :"
             docs.append(Document(
-                text=f"Tableau (page {pno}) :\n{md}",
+                text=f"{head}\n{md}",
                 metadata={**base_meta, "page": pno, "type": "table",
-                          "element_id": f"table_p{pno}_{t_idx}"},
+                          "element_id": f"table_p{pno}_{t_idx}",
+                          **({"caption": title} if title else {})},
             ))
     return docs
 
@@ -185,7 +213,7 @@ def _figure_captions(page) -> list[tuple[str, str, pymupdf.Rect]]:
     for x0, y0, x1, y1, text, *_ in page.get_text("blocks"):
         m = FIGURE_RE.match(text.strip())
         if m:
-            out.append((m.group(2), " ".join(text.split())[:400], pymupdf.Rect(x0, y0, x1, y1)))
+            out.append((m.group(1) or m.group(2), " ".join(text.split())[:400], pymupdf.Rect(x0, y0, x1, y1)))
     return out
 
 
@@ -290,7 +318,8 @@ def _extract_images(pdf, page, pno: int, base_meta: dict, out_dir: Path) -> list
 def parse_pdf(pdf_path: str | Path, extract_images: bool = True) -> ParsedPDF:
     pdf_path = Path(pdf_path)
     doc_id = make_document_id(pdf_path)
-    base_meta = {"doc_name": doc_id, "source": pdf_path.name}
+    # doc_name + métadonnées du catalogue (type d'équipement, version, groupes d'accès)
+    base_meta = {"doc_name": doc_id, "source": pdf_path.name, **document_metadata(doc_id)}
     result = ParsedPDF(document_id=doc_id, source=pdf_path.name)
 
     # 1. Texte (un Document LlamaIndex par page)

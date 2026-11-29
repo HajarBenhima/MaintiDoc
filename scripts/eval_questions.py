@@ -21,14 +21,14 @@ from maintidoc.config import OLLAMA_LLM, PROJECT_ROOT
 QUESTIONS = PROJECT_ROOT / "tests" / "questions_reference.yaml"
 
 
-def run(mode: str, question: str, doc_names: list[str] | None) -> dict:
+def run(mode: str, question: str, doc_names: list[str] | None, groups: list[str]) -> dict:
     t0 = time.perf_counter()
     if mode == "agent":
         from maintidoc.agent.agent import ask
-        r = ask(question, thread_id=f"eval-{time.time()}", doc_names=doc_names)
+        r = ask(question, thread_id=f"eval-{time.time()}", doc_names=doc_names, groups=groups)
     else:
         from maintidoc.rag.pipeline import answer
-        r = answer(question, doc_names=doc_names)
+        r = answer(question, doc_names=doc_names, groups=groups)
     r["latency_s"] = round(time.perf_counter() - t0, 1)
     return r
 
@@ -39,7 +39,10 @@ def main():
     ap.add_argument("--ids", nargs="*")
     ap.add_argument("--questions", default=str(QUESTIONS), help="fichier YAML de questions")
     ap.add_argument("--docs", nargs="*", help="limiter la recherche à ces documents (doc_name)")
+    ap.add_argument("--user", default="admin", help="profil (config/users.yaml)")
     args = ap.parse_args()
+    from maintidoc.access import user_groups
+    groups = user_groups(args.user)
 
     qs = yaml.safe_load(open(args.questions, encoding="utf-8"))
     if args.ids:
@@ -47,13 +50,21 @@ def main():
     modes = ["rag", "agent"] if args.mode == "both" else [args.mode]
 
     lines = [f"# Évaluation — {Path(args.questions).name} — {datetime.now():%Y-%m-%d %H:%M}",
-             f"\nModèle : `{OLLAMA_LLM}` — documents : {args.docs or 'tous'}\n"]
+             f"\nModèle : `{OLLAMA_LLM}` — profil : `{args.user}` — "
+             f"documents : {args.docs or 'tous'}\n"]
+    out = PROJECT_ROOT / "reports" / f"eval_{datetime.now():%Y%m%d_%H%M}.md"
+    out.parent.mkdir(exist_ok=True)
     for q in qs:
         lines.append(f"## {q['id']} — {q['question']}\n")
         lines.append(f"*Attendu :* {q['attendu']} — *source :* {q['source']}\n")
         for mode in modes:
             print(f"[{mode}] {q['id']} ...", flush=True)
-            r = run(mode, q["question"], args.docs)
+            try:
+                r = run(mode, q["question"], args.docs, groups)
+            except Exception as e:          # délai dépassé, serveur arrêté...
+                lines.append(f"### {mode.upper()}\n\n*Erreur : {type(e).__name__} : {e}*\n")
+                out.write_text("\n".join(lines), encoding="utf-8")
+                continue
             lines.append(f"### {mode.upper()} ({r['latency_s']} s)\n")
             lines.append(r["answer"].strip() + "\n")
             if r.get("status") == "refused":
@@ -67,9 +78,7 @@ def main():
                         for s in r["sources"]]
                 lines.append(f"*Sources récupérées :* {'; '.join(refs)}\n")
             lines.append("*Verdict :* ☐ correct ☐ partiel ☐ incorrect\n")
-    out = PROJECT_ROOT / "reports" / f"eval_{datetime.now():%Y%m%d_%H%M}.md"
-    out.parent.mkdir(exist_ok=True)
-    out.write_text("\n".join(lines), encoding="utf-8")
+            out.write_text("\n".join(lines), encoding="utf-8")   # rapport écrit au fil de l'eau
     print(f"Rapport : {out}")
 
 

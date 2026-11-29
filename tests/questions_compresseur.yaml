@@ -1,0 +1,42 @@
+# Questions de référence — manuel de service Gardner Denver K75-100B (compresseur à vis)
+# Réponses vérifiées dans le PDF (pages du document).
+- id: C1
+  question: Quel lubrifiant faut-il utiliser et quelle est la capacité d'huile du système ?
+  modalite: tableau
+  attendu: "DEV-3000 (synthétique) ou DEV-3500 (qualité alimentaire) ; vidange par défaut toutes les 8000 h ; capacité 9 gal (34 L)"
+  source: "p.13 (tableau des lubrifiants)"
+- id: C2
+  question: Comment remplacer la cartouche du filtre à huile ?
+  modalite: texte
+  attendu: "arrêter, consigner, dépressuriser ; attendre au moins 5 min ; dévisser la cartouche ; huiler légèrement le joint de la neuve ; serrer à la main ; faire tourner ~2 min ; vérifier fuites et niveau d'huile"
+  source: "p.15 (2.6.5)"
+- id: C3
+  question: Le compresseur n'atteint pas la pression réseau réglée. Quelles sont les causes possibles ?
+  modalite: tableau
+  attendu: "capteur de pression réseau défectueux, consommation d'air trop forte, séparateur d'huile encrassé, filtre à air encrassé, fuites importantes, régulateur d'aspiration qui n'ouvre pas, vanne de pression minimale bloquée, croisillon d'accouplement cassé, limites de pression mal réglées, refroidisseur gelé"
+  source: "p.29 (Fault: Unit does not reach the set network pressure)"
+- id: C4
+  question: Quel jeu faut-il laisser entre les moyeux d'accouplement, et à quel couple serrer les vis ?
+  modalite: texte
+  attendu: "jeu de 4 mm entre les moyeux ; vis de pression serrées à 88,5 ft-lbs (120 Nm)"
+  source: "p.21 (2.6.10)"
+- id: C5
+  question: À quelle fréquence faut-il contrôler le filtre d'aspiration d'air ?
+  modalite: texte
+  attendu: "au moins une fois par semaine, voire chaque jour selon l'empoussièrement ; remplacement selon le plan de maintenance"
+  source: "p.10 (2.6.2)"
+- id: C6
+  question: Quel est l'intervalle de regraissage des roulements du moteur en service continu 24 h/24 ?
+  modalite: tableau
+  attendu: "2,8 mois / 2000 heures (température standard) ; 1,4 mois / 1000 h en environnement très sévère"
+  source: "p.21 (Electric Motor Re-greasing Interval)"
+- id: C7
+  question: Quelle figure montre le refroidisseur (échangeur de chaleur) et ses capots ?
+  modalite: image
+  attendu: "Figure 2-7 Heat Exchanger/Cooler, page 18"
+  source: "p.18 (Figure 2-7)"
+- id: C8
+  question: Il y a de l'huile dans l'air comprimé. Que faut-il vérifier ?
+  modalite: tableau
+  attendu: "séparateur d'huile fin défectueux, huile qui mousse, niveau d'huile trop haut, clapet de pression minimale défectueux, orifice de l'extracteur d'huile bouché"
+  source: "p.30 (Fault: Oil in the compressed air)"

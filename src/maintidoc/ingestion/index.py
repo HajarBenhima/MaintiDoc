@@ -12,7 +12,8 @@ from maintidoc.ingestion.parse_pdf import ParsedPDF
 from maintidoc.retrieval.stores import image_store, text_embed_model, text_store
 
 # Métadonnées non injectées dans le texte embeddé / envoyé au LLM
-_HIDDEN = ["image_path", "width", "height", "caption", "figure_caption", "doc_name"]
+_HIDDEN = ["image_path", "width", "height", "caption", "figure_caption", "doc_name",
+           "title", "equipment_type", "version", "access_groups"]
 
 
 def _cached_description(image_path: str, hint: str, ocr: bool = False) -> str:

@@ -1,0 +1,21 @@
+# Catalogue documentaire : métadonnées ajoutées à chaque passage, tableau et image indexés.
+# access_groups : groupes autorisés à interroger le document. Le groupe « admin » est
+# toujours ajouté. Un document absent de ce catalogue n'est visible que par « admin ».
+
+attention_is_all_you_need:
+  titre: "Attention Is All You Need (Vaswani et al.)"
+  equipment_type: reference_ia
+  version: "arXiv 1706.03762v7 (2023)"
+  access_groups: [recherche]
+
+pentair_pompe_centrifuge_F00637:
+  titre: "Pompe centrifuge sur châssis Berkeley — manuel d'installation et d'entretien"
+  equipment_type: pompe_centrifuge
+  version: "F00637 (07-01-22)"
+  access_groups: [maint_pompes]
+
+gardner_denver_compresseur_K75-100B:
+  titre: "Compresseur à vis lubrifié K75-100B — manuel de service"
+  equipment_type: compresseur_vis
+  version: "13-28-612 v00 Rev A (11-2024)"
+  access_groups: [maint_compresseurs]

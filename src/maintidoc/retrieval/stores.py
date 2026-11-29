@@ -48,13 +48,20 @@ def delete_document(document_id: str) -> int:
     return removed
 
 
-def list_documents() -> list[str]:
-    """Identifiants (doc_name) des documents présents dans l'index."""
+def list_documents(groups: list[str] | None = None) -> list[str]:
+    """Identifiants (doc_name) des documents indexés, limités à ceux lisibles par
+    l'un des groupes (groups=None : tous, pour l'administration)."""
     name = f"data_{TEXT_TABLE}"
+    if groups is not None and not groups:
+        return []
     with _engine().connect() as conn:
         if conn.execute(text("SELECT to_regclass(:t)"), {"t": name}).scalar() is None:
             return []
-        rows = conn.execute(text(
-            f"SELECT DISTINCT metadata_->>'doc_name' FROM {name} "
-            "WHERE metadata_->>'doc_name' IS NOT NULL ORDER BY 1"))
+        sql = (f"SELECT DISTINCT metadata_->>'doc_name' FROM {name} "
+               "WHERE metadata_->>'doc_name' IS NOT NULL")
+        params = {}
+        if groups is not None:
+            sql += " AND (metadata_::jsonb->'access_groups') ?| CAST(:g AS text[])"
+            params["g"] = list(groups)
+        rows = conn.execute(text(sql + " ORDER BY 1"), params)
         return [r[0] for r in rows]

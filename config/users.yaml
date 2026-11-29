@@ -1,0 +1,22 @@
+# Profils de démonstration (V1 : pas d'authentification réelle, prévue à l'étape 4).
+# Un profil voit les documents dont access_groups contient au moins un de ses groupes.
+
+tech_pompes:
+  nom: "Technicien — pompes"
+  groups: [maint_pompes]
+
+tech_compresseurs:
+  nom: "Technicien — compresseurs"
+  groups: [maint_compresseurs]
+
+responsable:
+  nom: "Responsable maintenance"
+  groups: [maint_pompes, maint_compresseurs]
+
+chercheur:
+  nom: "Équipe IA (documents de référence)"
+  groups: [recherche]
+
+admin:
+  nom: "Administrateur"
+  groups: [admin]

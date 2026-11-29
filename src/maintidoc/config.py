@@ -18,7 +18,15 @@ PG = dict(
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_LLM = os.getenv("OLLAMA_LLM", "qwen2.5:7b")
 OLLAMA_VLM = os.getenv("OLLAMA_VLM", "qwen2.5vl:7b")
-LLM_NUM_CTX = int(os.getenv("LLM_NUM_CTX", "16384"))     # contexte du LLM (tokens)
+# Contexte du LLM (tokens). 8192 suffit (prompt + résultats d'outils raccourcis) et réserve
+# deux fois moins de mémoire que 16384 : sur un poste à 16 Go, cela évite le swap.
+LLM_NUM_CTX = int(os.getenv("LLM_NUM_CTX", "8192"))
+# Longueur max d'une réponse (tokens). Sur CPU, l'écriture (~5 tokens/s) domine le temps total.
+ANSWER_MAX_TOKENS = int(os.getenv("ANSWER_MAX_TOKENS", "600"))
+# Durée pendant laquelle Ollama garde le modèle en mémoire entre deux questions.
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
+# Délai max d'un appel à Ollama (s) : sans lui, un serveur bloqué fige l'application.
+OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "600"))
 # Reformulation de la requête en anglais (corpus anglophone, questions en français)
 QUERY_TRANSLATION = os.getenv("QUERY_TRANSLATION", "true").lower() == "true"
 
