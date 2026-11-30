@@ -75,6 +75,13 @@ groupes autorisés). Ces métadonnées sont copiées dans chaque passage indexé
 - V1 : le profil est choisi dans l'interface (paramètre `user` de l'API). L'authentification
   est prévue à l'étape 4.
 
+## Démo
+
+Vidéo de la Partie I (2 min) : [livrables/demo_partie1_MaintiDoc.mp4](livrables/demo_partie1_MaintiDoc.mp4).
+Indexation d'un PDF, question sur un tableau, sur une figure, mode agent, question de suivi,
+refus d'une demande d'action, question hors documents, droits d'accès. Les temps de calcul
+(sur CPU) sont accélérés dans la vidéo.
+
 ## Utilisation
 
 ```bash
