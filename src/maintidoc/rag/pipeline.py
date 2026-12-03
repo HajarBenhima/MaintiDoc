@@ -2,13 +2,14 @@
 import logging
 import re
 
-from maintidoc.config import ANSWER_MAX_TOKENS, load_prompt
+from maintidoc.config import (ANSWER_MAX_TOKENS, RERANK_CANDIDATES, RERANK_MIN_SCORE,
+                              USE_HYBRID, load_prompt)
 from maintidoc.llm import get_llm
 from maintidoc.rag.citations import from_text, label_context, resolve
 from maintidoc.retrieval.search import (format_context, search_images, search_queries,
                                         search_text)
 from maintidoc.safety.guard import is_action_request, refusal_response
-from maintidoc.schemas import RagDraft
+from maintidoc.schemas import MaintiDocAnswer, RagDraft
 
 log = logging.getLogger(__name__)
 P = load_prompt("answer_v4")            # sortie JSON (RagDraft), citations [S1]...
@@ -22,7 +23,12 @@ def answer(question: str, k: int = 5, n_images: int = 2,
     """groups : groupes d'accès de l'utilisateur (None = administration, sans filtre)."""
     if is_action_request(question):          # garde-fou avant tout appel au LLM
         return refusal_response()
-    nodes = search_text(question, k=k, doc_names=doc_names, groups=groups)
+    if USE_HYBRID:                           # fusion RRF (texte FR/EN + CLIP) puis reranker
+        from maintidoc.retrieval.hybrid import hybrid_search
+        nodes = hybrid_search(question, k=k, n_candidates=RERANK_CANDIDATES,
+                              doc_names=doc_names, groups=groups)
+    else:
+        nodes = search_text(question, k=k, doc_names=doc_names, groups=groups)
     # Images affichées : d'abord les figures dont la description a été retrouvée
     # (cohérentes avec la réponse). CLIP seulement à défaut, et seulement si la question
     # demande un visuel : CLIP renvoie toujours « les images les plus proches », même
@@ -33,6 +39,15 @@ def answer(question: str, k: int = 5, n_images: int = 2,
         images = [(img.metadata, s) for img, s in search_images(
             question, k=n_images, doc_names=doc_names, groups=groups)]
     sources = [{**n.node.metadata, "score": n.score} for n in nodes]
+    if not nodes or (USE_HYBRID and max(n.score or 0 for n in nodes) < RERANK_MIN_SCORE):
+        # aucun passage jugé pertinent par le reranker : on s'abstient, sans appeler le LLM
+        result = MaintiDocAnswer(
+            status="not_found",
+            answer="Les documents accessibles ne contiennent pas d'information sur cette question.",
+            uncertainties=["Aucun passage pertinent retrouvé (score du reranker trop bas)."])
+        return {"answer": result.answer, "status": result.status,
+                "structured": result.model_dump(), "sources": sources, "images": [],
+                "search_queries": search_queries(question), "prompt_version": "abstention"}
     context, labels = label_context(nodes)
     msgs = [("system", P["system"]), ("user", P["user"].format(context=context, question=question))]
     try:

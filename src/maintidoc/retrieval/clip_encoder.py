@@ -5,7 +5,7 @@ import torch
 from PIL import Image
 from transformers import CLIPModel, CLIPProcessor
 
-from maintidoc.config import CLIP_MODEL
+from maintidoc.config import CLIP_MODEL, CLIP_TEXT_MODEL
 
 _device = "mps" if torch.backends.mps.is_available() else (
     "cuda" if torch.cuda.is_available() else "cpu")
@@ -31,3 +31,14 @@ def embed_text(query: str) -> list[float]:
     inputs = proc(text=[query], return_tensors="pt", padding=True, truncation=True).to(_device)
     v = model.get_text_features(**inputs)
     return torch.nn.functional.normalize(v, dim=-1)[0].cpu().tolist()
+
+
+@lru_cache
+def _load_multilingual():
+    from sentence_transformers import SentenceTransformer
+    return SentenceTransformer(CLIP_TEXT_MODEL, device="cpu")
+
+
+def embed_text_multilingual(query: str) -> list[float]:
+    """Texte (français, anglais...) -> vecteur dans l'espace image de CLIP ViT-B/32."""
+    return _load_multilingual().encode(query, normalize_embeddings=True).tolist()

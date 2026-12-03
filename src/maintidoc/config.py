@@ -34,6 +34,18 @@ TEXT_EMBED_MODEL = os.getenv("TEXT_EMBED_MODEL", "BAAI/bge-m3")
 TEXT_EMBED_DIM = int(os.getenv("TEXT_EMBED_DIM", "1024"))
 CLIP_MODEL = os.getenv("CLIP_MODEL", "openai/clip-vit-base-patch32")
 CLIP_DIM = int(os.getenv("CLIP_DIM", "512"))
+# Encodeur de texte multilingue aligné sur l'espace image de CLIP ViT-B/32 :
+# une question en français trouve directement les images (pas de réindexation).
+CLIP_TEXT_MODEL = os.getenv("CLIP_TEXT_MODEL", "sentence-transformers/clip-ViT-B-32-multilingual-v1")
+
+# Étape 2 : recherche hybride (fusion RRF) et reranker
+USE_HYBRID = os.getenv("USE_HYBRID", "true").lower() == "true"
+RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
+RRF_K = int(os.getenv("RRF_K", "60"))                 # constante classique de la fusion RRF
+RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "30"))   # 30 > 20 sur nos questions
+# Si tous les passages ont un score de reranker sous ce seuil, aucune source n'est
+# pertinente : on répond « absent des documents » sans appeler le LLM.
+RERANK_MIN_SCORE = float(os.getenv("RERANK_MIN_SCORE", "-5"))
 
 # Tables PGVector (LlamaIndex ajoute le préfixe "data_")
 TEXT_TABLE = "maintidoc_text"

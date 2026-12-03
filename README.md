@@ -79,8 +79,26 @@ groupes autorisés). Ces métadonnées sont copiées dans chaque passage indexé
 
 Vidéo de la Partie I (2 min) : [livrables/demo_partie1_MaintiDoc.mp4](livrables/demo_partie1_MaintiDoc.mp4).
 Indexation d'un PDF, question sur un tableau, sur une figure, mode agent, question de suivi,
-refus d'une demande d'action, question hors documents, droits d'accès. Les temps de calcul
-(sur CPU) sont accélérés dans la vidéo.
+refus d'une demande d'action, question hors documents, droits d'accès.
+
+## Étape 2 (en cours) : recherche hybride et sorties structurées
+
+**Recherche hybride** (`retrieval/hybrid.py`, activée par `USE_HYBRID=true`) :
+1. trois recherches : BGE-M3 sur la question, BGE-M3 sur sa traduction anglaise, CLIP
+   multilingue sur les images (`clip-ViT-B-32-multilingual-v1`, aligné sur le CLIP indexé :
+   pas de réindexation) ;
+2. fusion par rangs (RRF, k = 60), 30 candidats ;
+3. reranker `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, qui garde les 5 meilleurs.
+   Si tous les scores sont sous `RERANK_MIN_SCORE`, l'assistant s'abstient sans appeler le LLM.
+
+**Sorties structurées** (`schemas.py`, prompt `answer_v4`) : statut (`answered`,
+`needs_clarification`, `not_found`, `refused`), réponse, citations, incertitudes, question de
+clarification. Les passages sont numérotés `[S1]`, `[S2]`… dans le contexte. Le code ne garde
+que les numéros réellement donnés au modèle (`rag/citations.py`).
+
+```bash
+python scripts/eval_retrieval.py      # Recall@5, MRR@10, nDCG@5 : V1 vs fusion vs reranker
+```
 
 ## Utilisation
 
@@ -128,9 +146,10 @@ docker/init.sql       extension pgvector
 src/maintidoc/
   config.py           paramètres (.env)
   access.py           droits d'accès (catalogue, profils, validation des filtres)
+  schemas.py          sorties structurées (Pydantic)
   ingestion/          parse_pdf · captions (VLM) · index (PGVector) · run
-  retrieval/          stores · clip_encoder · search
-  rag/pipeline.py     RAG simple
+  retrieval/          stores · clip_encoder · search · hybrid (RRF + reranker)
+  rag/                pipeline (RAG simple) · citations (vérification)
   agent/              outils + agent LangChain
   api/main.py         FastAPI
   app/                interface Streamlit (+ avatars SVG animés)
