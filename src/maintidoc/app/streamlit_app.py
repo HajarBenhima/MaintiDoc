@@ -73,6 +73,14 @@ st.html("""
   background: repeating-linear-gradient(-45deg, #F2B705 0 6px, #1F2A33 6px 12px); }
 .refusal p { margin: 0; padding: .45rem .75rem; }
 
+/* Statut de la réponse : clarification, information absente, incertitudes */
+.notice { border: 1px solid #C9D1D7; background: #FFFFFF; border-radius: 6px;
+  padding: .55rem .8rem; margin-top: .5rem; font-size: .9rem; color: #1F2A33; }
+.notice b { display: block; font-family: "Barlow Condensed", sans-serif; font-size: 1rem; }
+.notice p, .notice ul { margin: .2rem 0 0; }
+.notice ul { padding-left: 1.1rem; }
+.notice.clar { border-color: #1D5C8C; background: #E3EDF5; }
+
 .empty { color: #52606B; margin: .5rem 0 1rem; max-width: 60ch; }
 /* Bulles de conversation */
 .q-row { display: flex; align-items: center; gap: .75rem; margin: 1.4rem 0 .9rem; }
@@ -191,6 +199,16 @@ def show_sources(r: dict):
         st.html('<div class="refusal"><p>Demande d\'action refusée par le garde-fou, '
                 'avant tout appel au modèle.</p></div>')
         return
+    sa = r.get("structured") or {}
+    if sa.get("status") == "needs_clarification" and sa.get("clarification_question"):
+        st.html('<div class="notice clar"><b>Précision demandée</b><p>'
+                f'{html.escape(sa["clarification_question"])}</p></div>')
+    elif sa.get("status") == "not_found":
+        st.html('<div class="notice"><b>Information absente des documents consultés</b>'
+                '<p>L\'assistant ne répond pas sans source.</p></div>')
+    if sa.get("uncertainties"):
+        items = "".join(f"<li>{html.escape(u)}</li>" for u in sa["uncertainties"])
+        st.html(f'<div class="notice"><b>Ce qui n\'est pas établi</b><ul>{items}</ul></div>')
     queries = r.get("search_queries") or []
     if len(queries) > 1:
         st.caption(f":material/translate: Recherche aussi en anglais : *{queries[-1]}*")

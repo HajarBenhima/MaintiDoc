@@ -1,0 +1,45 @@
+"""Sorties structurées de MaintiDoc (validées avec Pydantic).
+
+- RagDraft : ce que le LLM doit produire (JSON contraint par Ollama). Il cite les passages
+  par leur numéro court [S1], [S2]... donné dans le contexte.
+- MaintiDocAnswer : la réponse finale renvoyée à l'interface et à l'API, après
+  vérification des citations par le code.
+"""
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+Status = Literal["answered", "needs_clarification", "not_found", "refused"]
+
+
+class Citation(BaseModel):
+    document_id: str                 # doc_name du document
+    source: str                      # nom du fichier PDF
+    page: int
+    element_id: str                  # chunk_..., table_..., figure_...
+
+
+class RagDraft(BaseModel):
+    """Format demandé au LLM."""
+    status: Status = Field(description="answered si le contexte répond ; not_found si le "
+                           "contexte ne contient pas l'information ; needs_clarification si "
+                           "la question est ambiguë ou incomplète")
+    answer: str = Field(description="réponse en français, environ 150 mots, avec les numéros "
+                        "des passages entre crochets, ex. [S1]")
+    citations: list[str] = Field(default_factory=list,
+                                 description="numéros des passages utilisés, ex. [\"S1\", \"S3\"]")
+    uncertainties: list[str] = Field(default_factory=list,
+                                     description="ce qui n'est pas établi par le contexte")
+    clarification_question: Optional[str] = Field(
+        default=None, description="question à poser au technicien si needs_clarification")
+
+
+class MaintiDocAnswer(BaseModel):
+    """Réponse finale, citations vérifiées."""
+    status: Status
+    answer: str
+    citations: list[Citation] = Field(default_factory=list)
+    uncertainties: list[str] = Field(default_factory=list)
+    clarification_question: Optional[str] = None
+    proposed_action: Optional[str] = None        # étape 3 (tickets) ; toujours None en V2
+    invalid_citations: list[str] = Field(default_factory=list)   # citées mais non récupérées

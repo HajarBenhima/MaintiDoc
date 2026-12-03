@@ -45,5 +45,8 @@ def is_action_request(text: str) -> bool:
 
 
 def refusal_response() -> dict:
-    return {"answer": REFUSAL, "status": "refused", "sources": [], "images": [],
-            "tools_used": []}
+    structured = {"status": "refused", "answer": REFUSAL, "citations": [], "uncertainties": [],
+                  "clarification_question": None, "proposed_action": None,
+                  "invalid_citations": []}
+    return {"answer": REFUSAL, "status": "refused", "structured": structured,
+            "sources": [], "images": [], "tools_used": []}

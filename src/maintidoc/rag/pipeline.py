@@ -1,13 +1,18 @@
 """Pipeline RAG simple : recherche -> contexte -> LLM (Qwen via Ollama)."""
+import logging
 import re
 
 from maintidoc.config import ANSWER_MAX_TOKENS, load_prompt
 from maintidoc.llm import get_llm
+from maintidoc.rag.citations import from_text, label_context, resolve
 from maintidoc.retrieval.search import (format_context, search_images, search_queries,
                                         search_text)
 from maintidoc.safety.guard import is_action_request, refusal_response
+from maintidoc.schemas import RagDraft
 
-P = load_prompt("answer_v3")
+log = logging.getLogger(__name__)
+P = load_prompt("answer_v4")            # sortie JSON (RagDraft), citations [S1]...
+P_TEXT = load_prompt("answer_v3")       # repli en texte libre si le JSON échoue
 VISUAL_REQUEST = re.compile(r"\b(figures?|fig\.|sch[ée]mas?|images?|photos?|illustrations?|dessins?|"
                             r"vues?|montre|affiche|diagrammes?)\b", re.I)
 
@@ -27,14 +32,25 @@ def answer(question: str, k: int = 5, n_images: int = 2,
     if not images and VISUAL_REQUEST.search(question):
         images = [(img.metadata, s) for img, s in search_images(
             question, k=n_images, doc_names=doc_names, groups=groups)]
-    msgs = [("system", P["system"]),
-            ("user", P["user"].format(context=format_context(nodes), question=question))]
-    out = get_llm(0.1, ANSWER_MAX_TOKENS).invoke(msgs).content
+    sources = [{**n.node.metadata, "score": n.score} for n in nodes]
+    context, labels = label_context(nodes)
+    msgs = [("system", P["system"]), ("user", P["user"].format(context=context, question=question))]
+    try:
+        llm = get_llm(0.1, ANSWER_MAX_TOKENS).with_structured_output(RagDraft, method="json_schema")
+        result, version = resolve(llm.invoke(msgs), labels), P["version"]
+    except Exception as e:               # JSON invalide ou tronqué : réponse en texte libre
+        log.warning("sortie JSON rejetée (%s : %s), repli en texte libre",
+                    type(e).__name__, str(e)[:300])
+        msgs = [("system", P_TEXT["system"]),
+                ("user", P_TEXT["user"].format(context=format_context(nodes), question=question))]
+        text = get_llm(0.1, ANSWER_MAX_TOKENS).invoke(msgs).content
+        result, version = from_text(text, sources), P_TEXT["version"]
     return {
-        "answer": out,
-        "status": "answered",
-        "sources": [{**n.node.metadata, "score": n.score} for n in nodes],
+        "answer": result.answer,
+        "status": result.status,
+        "structured": result.model_dump(),
+        "sources": sources,
         "images": [{**m, "score": s} for m, s in images],
         "search_queries": search_queries(question),
-        "prompt_version": P["version"],
+        "prompt_version": version,
     }

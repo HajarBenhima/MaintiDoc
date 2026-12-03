@@ -8,6 +8,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from maintidoc.agent.tools import TOOLS
 from maintidoc.config import ANSWER_MAX_TOKENS, load_prompt
 from maintidoc.llm import get_llm
+from maintidoc.rag.citations import from_text
 from maintidoc.safety.guard import is_action_request, refusal_response
 
 PROMPT = load_prompt("agent_v3")
@@ -63,7 +64,10 @@ def ask(question: str, thread_id: str = "default",
                 sources[key] = s
         for im in art.get("images", []):
             images.setdefault(im.get("image_path"), im)
-    return {"answer": msgs[-1].content, "status": "answered", "tools_used": tools_used,
-            "sources": sorted(sources.values(), key=lambda s: s["score"] or 0, reverse=True),
+    found = sorted(sources.values(), key=lambda s: s["score"] or 0, reverse=True)
+    result = from_text(msgs[-1].content, found)    # citations vérifiées contre les sources lues
+    return {"answer": result.answer, "status": result.status, "structured": result.model_dump(),
+            "tools_used": tools_used,
+            "sources": found,
             "images": [im for p, im in images.items() if p][:3],
             "prompt_version": PROMPT["version"]}
