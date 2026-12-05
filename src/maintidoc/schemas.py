@@ -34,6 +34,26 @@ class RagDraft(BaseModel):
         default=None, description="question à poser au technicien si needs_clarification")
 
 
+class PhotoAnalysis(BaseModel):
+    """Ce que le VLM voit sur une photo de terrain (prompt visual_analysis_v1)."""
+    equipment_type: str = Field(default="inconnu", description="type d'équipement, ou inconnu")
+    components: list[str] = Field(default_factory=list, description="organes visibles")
+    visible_text: list[str] = Field(default_factory=list, description="textes lisibles")
+    observations: list[str] = Field(default_factory=list, description="anomalies visibles")
+    usable: bool = Field(default=True, description="false si la photo est inexploitable")
+    problem: Optional[str] = Field(default=None, description="pourquoi la photo est inexploitable")
+    search_query: str = Field(default="", description="requête courte pour chercher dans le manuel")
+    quality: dict = Field(default_factory=dict)          # mesures de quality.py (pas pour le VLM)
+
+    @classmethod
+    def vlm_schema(cls) -> dict:
+        s = cls.model_json_schema()
+        s["properties"].pop("quality", None)
+        s["required"] = ["equipment_type", "components", "visible_text", "observations",
+                         "usable", "search_query"]
+        return s
+
+
 class MaintiDocAnswer(BaseModel):
     """Réponse finale, citations vérifiées."""
     status: Status

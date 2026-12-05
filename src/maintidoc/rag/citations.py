@@ -7,6 +7,7 @@
 Une citation ne peut donc pointer que vers un élément réellement récupéré.
 """
 import re
+from difflib import SequenceMatcher
 
 from llama_index.core.schema import MetadataMode, NodeWithScore
 
@@ -78,8 +79,17 @@ def from_text(text: str, sources: list[dict]) -> MaintiDocAnswer:
     known = {(str(s.get("source")).lower(), str(s.get("page")), str(s.get("element_id"))): s
              for s in sources}
     valid, invalid = {}, []
-    for src, page, elem in FULL_REF.findall(text):
-        key = (src.strip().lower(), page, elem.strip())
+    for m in list(FULL_REF.finditer(text)):
+        src, page, elem = m.group(1).strip(), m.group(2), m.group(3).strip()
+        key = (src.lower(), page, elem)
+        if key not in known:
+            # le modèle déforme parfois le nom du fichier (« garden » pour « gardner ») :
+            # on accepte si la page et l'élément ont bien été récupérés et le nom est très proche
+            close = [k for k in known if k[1:] == (page, elem)
+                     and SequenceMatcher(None, k[0], src.lower()).ratio() >= 0.9]
+            if close:
+                key = close[0]
+                text = text.replace(m.group(0), f"[{known[key].get('source')} | p.{page} | {elem}]")
         if key in known:
             valid[key] = known[key]
         else:

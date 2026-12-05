@@ -57,3 +57,15 @@ def test_messy_citation_field():
     r = resolve(RagDraft(status="answered", answer="Score 28.4 [S1].",
                          citations=["28.4 [S1]", "s2"]), labels)
     assert {c.element_id for c in r.citations} == {"table_2", "chunk_5_8"}
+
+
+def test_nom_de_fichier_deforme_corrige():
+    src = [{"source": "gardner_denver_compresseur_K75-100B.pdf", "page": 15,
+            "element_id": "figure_15_6", "doc_name": "gardner"}]
+    r = from_text("Remplacer le filtre [garden_denver_compresseur_K75-100B.pdf | p.15 | "
+                  "figure_15_6].", src)
+    assert r.status == "answered" and len(r.citations) == 1 and not r.invalid_citations
+    assert "gardner_denver" in r.answer
+    # mauvais élément : toujours refusé
+    r = from_text("Voir [garden_denver_compresseur_K75-100B.pdf | p.15 | figure_15_9].", src)
+    assert r.invalid_citations

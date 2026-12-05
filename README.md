@@ -100,6 +100,20 @@ que les numéros réellement donnés au modèle (`rag/citations.py`).
 python scripts/eval_retrieval.py      # Recall@5, MRR@10, nDCG@5 : V1 vs fusion vs reranker
 ```
 
+**Photo de terrain** (`vision/`, prompt `visual_analysis_v1`) : le technicien joint une photo
+dans le champ de question.
+1. Contrôle rapide sans modèle (`vision/quality.py`) : photo floue, trop sombre ou trop petite
+   -> MaintiDoc demande une autre photo (`needs_clarification`), sans recherche.
+2. Le VLM (Qwen3-VL) décrit ce qu'il voit en JSON : équipement, organes, textes lisibles
+   (plaque, cadran), anomalies visibles, requête de recherche. Équipement non identifiable ->
+   demande de précision.
+3. La recherche utilise la question + la requête du VLM, et CLIP compare la photo aux figures
+   des manuels. La photo n'est pas une source : seuls les passages des manuels sont cités.
+
+Photos de test : `python scripts/fetch_test_photos.py` (photos libres de Wikimedia Commons,
+auteurs et licences dans `data/photos_test/SOURCES.md`, plus des versions floue, sombre et
+recadrée). Elles ne sont pas versionnées.
+
 ## Utilisation
 
 ```bash
@@ -151,11 +165,12 @@ src/maintidoc/
   retrieval/          stores · clip_encoder · search · hybrid (RRF + reranker)
   rag/                pipeline (RAG simple) · citations (vérification)
   agent/              outils + agent LangChain
+  vision/             photo de terrain : contrôle de qualité · analyse par le VLM
   api/main.py         FastAPI
   app/                interface Streamlit (+ avatars SVG animés)
   safety/guard.py     garde-fou : refus des demandes d'action sur un équipement
   llm.py              accès au LLM local (Ollama)
-scripts/              évaluation des questions de référence, tests d'accès
+scripts/              évaluations (questions, recherche), tests d'accès, photos de test
 reports/              rapports d'évaluation et de tests d'accès
 tests/                tests + questions de référence
 ```

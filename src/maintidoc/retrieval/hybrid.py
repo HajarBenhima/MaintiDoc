@@ -3,7 +3,9 @@
 1. Trois listes de candidats :
    - BGE-M3 sur la question d'origine (texte, tableaux, descriptions de figures) ;
    - BGE-M3 sur sa traduction anglaise (les documents sont en anglais) ;
-   - CLIP multilingue sur les images (la question en français est comprise directement).
+   - CLIP multilingue sur les images (la question en français est comprise directement) ;
+   - si le technicien joint une photo : CLIP image -> image (figures du manuel qui ressemblent
+     à la photo).
 2. Fusion RRF (Reciprocal Rank Fusion) : chaque liste « vote » selon le rang,
    score = somme de 1 / (60 + rang). Les scores des différents modèles ne sont pas
    comparables entre eux ; les rangs, si.
@@ -43,10 +45,12 @@ def _text_candidates(query: str, n: int, type_, doc_names, groups) -> list[NodeW
     return [NodeWithScore(node=nd, score=s) for nd, s in zip(res.nodes or [], res.similarities or [])]
 
 
-def _image_candidates(query: str, n: int, doc_names, groups) -> list[NodeWithScore]:
-    from maintidoc.retrieval.clip_encoder import embed_text_multilingual
+def _image_candidates(query: str, n: int, doc_names, groups,
+                      photo: str | None = None) -> list[NodeWithScore]:
+    from maintidoc.retrieval.clip_encoder import embed_image, embed_text_multilingual
+    vector = embed_image(photo) if photo else embed_text_multilingual(query)
     res = image_store().query(VectorStoreQuery(
-        query_embedding=embed_text_multilingual(query), similarity_top_k=n,
+        query_embedding=vector, similarity_top_k=n,
         filters=build_filters(None, doc_names, groups)))
     out = []
     for nd, s in zip(res.nodes or [], res.similarities or []):
@@ -76,8 +80,9 @@ def rerank(question: str, nodes: list[NodeWithScore], k: int, model=None) -> lis
 def hybrid_search(question: str, k: int = 5, n_candidates: int = 20, type_: str | None = None,
                   doc_names: list[str] | None = None, groups: list[str] | None = None,
                   use_images: bool = True, use_reranker: bool = True,
-                  reranker_model=None) -> list[NodeWithScore]:
-    """Candidats fusionnés (RRF) puis reclassés. type_ limite aux passages d'un type."""
+                  reranker_model=None, photo: str | None = None) -> list[NodeWithScore]:
+    """Candidats fusionnés (RRF) puis reclassés. type_ limite aux passages d'un type.
+    photo : chemin d'une photo du technicien (ajoute une liste CLIP image -> image)."""
     if groups is not None and not groups:
         return []
     lists, pool = [], {}
@@ -91,6 +96,11 @@ def hybrid_search(question: str, k: int = 5, n_candidates: int = 20, type_: str 
         lists.append([key(n.node.metadata) for n in found])
         for n in found:
             pool.setdefault(key(n.node.metadata), n)         # la description texte est prioritaire
+    if photo and type_ in (None, "image_description"):
+        found = _image_candidates(question, max(5, n_candidates // 4), doc_names, groups, photo)
+        lists.append([key(n.node.metadata) for n in found])
+        for n in found:
+            pool.setdefault(key(n.node.metadata), n)
     fused = [pool[kk] for kk in rrf(lists)][:n_candidates]
     if not use_reranker:
         return fused[:k]

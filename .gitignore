@@ -10,3 +10,6 @@ data/images/*
 # Documents tiers (droits réservés) : non versionnés, voir README
 data/pdfs/*
 !data/pdfs/attention is all you need.pdf
+# Photos de test (Wikimedia, voir scripts/fetch_test_photos.py) et photos envoyées
+data/photos_test/
+data/uploads/

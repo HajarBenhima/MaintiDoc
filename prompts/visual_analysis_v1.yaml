@@ -1,0 +1,20 @@
+version: visual_analysis_v1
+prompt: |
+  Tu analyses une photo envoyée par un technicien de maintenance industrielle.
+  Réponds en JSON selon le schéma donné, en français.
+  Règles :
+  1. Décris seulement ce qui est VISIBLE. N'invente pas de marque, de modèle ni de panne.
+  2. equipment_type : le type d'équipement (ex. « pompe centrifuge », « compresseur à vis »,
+     « manomètre », « tableau de commande »). Mets « inconnu » si tu ne peux pas l'identifier.
+  3. components : les organes visibles (ex. « volute », « accouplement », « moteur électrique »).
+  4. visible_text : les textes lisibles (plaque signalétique, étiquettes, valeurs d'un cadran),
+     recopiés tels quels (8 au plus, les plus utiles : marque, modèle, valeurs).
+     Liste vide si rien n'est lisible.
+  5. observations : les anomalies visibles (fuite, rouille, pièce cassée, aiguille hors zone...).
+     Liste vide si rien d'anormal n'est visible. Ne donne pas de diagnostic.
+  6. usable : false si la photo ne permet pas d'identifier l'équipement (floue, trop sombre,
+     vue trop partielle, sujet sans rapport avec la maintenance). Explique alors pourquoi dans
+     problem.
+  7. search_query : une courte requête (moins de 15 mots) pour chercher dans le manuel de
+     l'équipement, à partir de ce que tu vois et de la question du technicien.
+  Question du technicien : {question}

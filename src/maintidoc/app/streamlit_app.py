@@ -3,7 +3,9 @@
 Lancement (depuis la racine du projet, pour charger .streamlit/config.toml) :
     streamlit run src/maintidoc/app/streamlit_app.py
 """
+import base64
 import html
+import io
 import uuid
 from pathlib import Path
 
@@ -11,7 +13,9 @@ import streamlit as st
 
 from maintidoc.access import ADMIN, catalogue, user_groups, users
 from maintidoc.app.mascot import mascot_b64, user_b64
-from maintidoc.config import PDF_DIR
+from maintidoc.config import PDF_DIR, PROJECT_ROOT
+
+UPLOAD_DIR = PROJECT_ROOT / "data" / "uploads"      # photos envoyées (non versionnées)
 
 st.set_page_config(page_title="MaintiDoc", page_icon=":material/build:", layout="wide")
 
@@ -91,6 +95,15 @@ st.html("""
   border-radius: 22px; border-bottom-left-radius: 6px; max-width: 70%;
   font-size: 1rem; line-height: 1.45; letter-spacing: .01em;
   box-shadow: 0 2px 6px rgba(29, 92, 140, .25); }
+.q-photo { display: block; max-width: 240px; max-height: 180px; border-radius: 12px;
+  margin: .35rem 0 .2rem; border: 2px solid rgba(255, 255, 255, .6); }
+.photo-read { border: 1px dashed #1D5C8C; border-radius: 6px; padding: .55rem .9rem;
+  margin: .6rem 0; font-size: .92rem; }
+.photo-read b { font-family: "Barlow Condensed", sans-serif; font-size: 1rem; }
+.photo-read dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem;
+  margin: .3rem 0 0; }
+.photo-read dt { color: #52606B; }
+.photo-read dd { margin: 0; }
 [class*="st-key-answer-"] { margin-left: auto; margin-right: 64px; max-width: 86%;
   position: relative; overflow: visible;
   border: 1.5px solid #1D5C8C; border-radius: 22px; border-top-right-radius: 6px;
@@ -199,6 +212,15 @@ def show_sources(r: dict):
         st.html('<div class="refusal"><p>Demande d\'action refusée par le garde-fou, '
                 'avant tout appel au modèle.</p></div>')
         return
+    pa = r.get("photo_analysis")
+    if pa and pa.get("usable"):
+        rows = [("Équipement", pa.get("equipment_type")),
+                ("Organes", ", ".join(pa.get("components") or [])),
+                ("Textes lus", " ; ".join(pa.get("visible_text") or [])),
+                ("Anomalies", ", ".join(pa.get("observations") or []) or "aucune visible")]
+        dl = "".join(f"<dt>{k}</dt><dd>{html.escape(v)}</dd>" for k, v in rows if v)
+        st.html(f'<div class="photo-read"><b>Ce que l\'assistant voit sur la photo</b>'
+                f'<dl>{dl}</dl></div>')
     sa = r.get("structured") or {}
     if sa.get("status") == "needs_clarification" and sa.get("clarification_question"):
         st.html('<div class="notice clar"><b>Précision demandée</b><p>'
@@ -232,9 +254,29 @@ def show_sources(r: dict):
 
 
 # --------------------------------------------------------------------- conversation
-def show_question(text: str):
+def thumbnail(path: str) -> str:
+    from PIL import Image
+    img = Image.open(path).convert("RGB")
+    img.thumbnail((480, 360))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def show_question(text: str, photo: str | None = None):
+    pic = ""
+    if photo and Path(photo).exists():
+        pic = f'<img class="q-photo" alt="Photo jointe" src="data:image/jpeg;base64,{thumbnail(photo)}">'
     st.html(f'<div class="q-row"><div class="q-avatar"></div>'
-            f'<div class="q-bubble">{html.escape(text)}</div></div>')
+            f'<div class="q-bubble">{pic}{html.escape(text)}</div></div>')
+
+
+def save_photo(upload) -> str:
+    folder = UPLOAD_DIR / st.session_state.session_id
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / f"{uuid.uuid4().hex[:8]}{Path(upload.name).suffix.lower() or '.jpg'}"
+    dest.write_bytes(upload.getvalue())
+    return str(dest)
 
 
 def show_answer(i: int, msg: dict):
@@ -246,7 +288,7 @@ def show_answer(i: int, msg: dict):
 
 for i, msg in enumerate(st.session_state.history):
     if msg["role"] == "user":
-        show_question(msg["content"])
+        show_question(msg["content"], msg.get("photo"))
     else:
         show_answer(i, msg)
 
@@ -263,18 +305,31 @@ if not st.session_state.history:
             if st.button(ex, key=f"ex{i}", icon=":material/help_outline:", type="tertiary"):
                 pending = ex
 
-q = st.chat_input("Posez votre question technique", disabled=not doc_names) or pending
-if q:
-    st.session_state.history.append({"role": "user", "content": q})
-    show_question(q)
+sent = st.chat_input("Posez votre question technique, ou joignez une photo de l'équipement",
+                     disabled=not doc_names, accept_file=True,
+                     file_type=["jpg", "jpeg", "png", "webp"])
+q, photo = pending, None
+if sent:
+    q = (sent.text or "").strip()
+    photo = save_photo(sent.files[0]) if sent.files else None
+if q or photo:
+    from maintidoc.rag.pipeline import PHOTO_QUESTION
+    q = q or PHOTO_QUESTION
+    st.session_state.history.append({"role": "user", "content": q, "photo": photo})
+    show_question(q, photo)
     with st.container(key="answer-pending"):
-        with st.spinner("Recherche dans la documentation"):
+        with st.spinner("Analyse de la photo" if photo else "Recherche dans la documentation"):
             if mode == "Agent":
                 from maintidoc.agent.agent import ask
-                r = ask(q, thread_id=f"{user}:{st.session_state.session_id}",
-                        doc_names=doc_names, groups=groups)
+                from maintidoc.rag.pipeline import read_photo, with_photo
+                analysis, r = read_photo(photo, q) if photo else (None, None)
+                if r is None:                # pas de photo, ou photo exploitable
+                    r = ask(with_photo(q, analysis) if analysis else q,
+                            thread_id=f"{user}:{st.session_state.session_id}",
+                            doc_names=doc_names, groups=groups)
+                    r["photo_analysis"] = analysis.model_dump() if analysis else None
             else:
                 from maintidoc.rag.pipeline import answer
-                r = answer(q, doc_names=doc_names, groups=groups)
+                r = answer(q, doc_names=doc_names, groups=groups, photo=photo)
     st.session_state.history.append({"role": "assistant", "content": r["answer"], "extra": r})
     st.rerun()              # affiche la réponse, met à jour le cartouche, masque les exemples
