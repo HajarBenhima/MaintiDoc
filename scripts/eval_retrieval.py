@@ -30,6 +30,14 @@ SETS = {  # fichier de questions -> document
 }
 
 
+def keep(it: dict) -> bool:
+    """Décision humaine (verified) d'abord, sinon vérification automatique (check_dataset.py)."""
+    if it.get("verified") is not None:
+        return it["verified"]
+    c = it.get("auto_check")
+    return c is None or (c["question_ok"] and c["positive"])
+
+
 def pages(source: str) -> set[int]:
     out = set()
     for a, b in re.findall(r"p\.\s*(\d+)(?:\s*-\s*(\d+))?", source):
@@ -43,6 +51,8 @@ def load_questions(dataset: str | None) -> list[dict]:
     if dataset:
         for line in Path(dataset).read_text(encoding="utf-8").splitlines():
             ex = json.loads(line)
+            if not keep(ex):                         # exclu à la vérification (humaine ou auto)
+                continue
             pos = ex["positive_id"]
             items.append({"id": ex.get("id", ""), "question": ex["question"], "doc": ex["doc_name"],
                           "is_rel": lambda m, pos=pos, d=ex["doc_name"]:
@@ -67,16 +77,19 @@ def metrics(rels: list[bool]) -> dict:
 
 
 def configs(reranker_paths: list[str]):
+    from sentence_transformers import CrossEncoder
+    from maintidoc.config import RERANKER_BASE
     from maintidoc.retrieval.hybrid import hybrid_search
     from maintidoc.retrieval.search import search_text
+    base = CrossEncoder(RERANKER_BASE, device="cpu", max_length=512)
     out = {
         "A. BGE-M3 seul (V1)": lambda q, d: search_text(q, k=10, doc_names=[d]),
         "B. Fusion RRF, sans reranker": lambda q, d: hybrid_search(q, k=10, doc_names=[d],
                                                                     use_reranker=False),
-        "C. Fusion RRF + reranker d'origine": lambda q, d: hybrid_search(q, k=10, doc_names=[d]),
+        "C. Fusion RRF + reranker d'origine": lambda q, d: hybrid_search(q, k=10, doc_names=[d],
+                                                                          reranker_model=base),
     }
     for path in reranker_paths:                      # reranker(s) affiné(s), étape L2.4
-        from sentence_transformers import CrossEncoder
         model = CrossEncoder(path, device="cpu", max_length=512)
         out[f"D. Fusion RRF + reranker adapté ({Path(path).name})"] = \
             lambda q, d, m=model: hybrid_search(q, k=10, doc_names=[d], reranker_model=m)
@@ -105,7 +118,7 @@ def main():
         n = len(items)
         rows.append(f"| {name} | {agg['recall@5']/n:.3f} | {agg['mrr@10']/n:.3f} | "
                     f"{agg['ndcg@5']/n:.3f} | {(time.perf_counter()-t0)/n:.1f} s |")
-    src = args.dataset or "questions de référence (pertinent = bonne page du bon document)"
+    src = (str(Path(args.dataset).resolve().relative_to(PROJECT_ROOT)) if args.dataset else None) or "questions de référence (pertinent = bonne page du bon document)"
     md = [f"# Évaluation de la recherche — {datetime.now():%Y-%m-%d %H:%M}", "",
           f"Jeu : {src} — {len(items)} questions.", "",
           "| Configuration | Recall@5 | MRR@10 | nDCG@5 | Temps / question |",

@@ -40,7 +40,11 @@ CLIP_TEXT_MODEL = os.getenv("CLIP_TEXT_MODEL", "sentence-transformers/clip-ViT-B
 
 # Étape 2 : recherche hybride (fusion RRF) et reranker
 USE_HYBRID = os.getenv("USE_HYBRID", "true").lower() == "true"
-RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
+RERANKER_BASE = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+RERANKER_MODEL = os.getenv("RERANKER_MODEL", RERANKER_BASE)
+if RERANKER_MODEL.startswith("models/"):      # reranker adapté (L2.4), non versionné dans Git
+    _local = PROJECT_ROOT / RERANKER_MODEL
+    RERANKER_MODEL = str(_local) if _local.exists() else RERANKER_BASE
 RRF_K = int(os.getenv("RRF_K", "60"))                 # constante classique de la fusion RRF
 RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "30"))   # 30 > 20 sur nos questions
 # Si tous les passages ont un score de reranker sous ce seuil, aucune source n'est

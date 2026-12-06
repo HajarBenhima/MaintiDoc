@@ -114,6 +114,13 @@ Photos de test : `python scripts/fetch_test_photos.py` (photos libres de Wikimed
 auteurs et licences dans `data/photos_test/SOURCES.md`, plus des versions floue, sombre et
 recadrée). Elles ne sont pas versionnées.
 
+**Reranker adapté** (L2.3 à L2.5, détails dans `livrables/L2.5_rapport_metriques.md`) :
+jeu de 918 questions générées par le LLM à partir des passages, 757 gardées après
+vérification (automatique + 29 exemples à la main), découpé par page. Fine-tuning du
+reranker sur CPU (15 min) -> `models/reranker-maintidoc-v1`, suivi dans MLflow.
+Sur le lot de test : Recall@5 0,765 -> 0,815 ; réponses qui citent le bon passage 57 % -> 68 %.
+Pour l'utiliser : `RERANKER_MODEL=models/reranker-maintidoc-v1` dans `.env`.
+
 ## Utilisation
 
 ```bash
@@ -155,7 +162,7 @@ data/pdfs/            PDF à indexer
 data/images/          images extraites (générées)
 prompts/              prompts versionnés (réponse, agent, description d'image, OCR, reformulation)
 config/               catalogue documentaire et profils (droits d'accès)
-livrables/            note de cadrage (L1.1), note technique
+livrables/            note de cadrage (L1.1), note technique, rapport de métriques (L2.5)
 docker/init.sql       extension pgvector
 src/maintidoc/
   config.py           paramètres (.env)

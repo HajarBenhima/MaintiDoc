@@ -1,0 +1,16 @@
+version: dataset_check_v1
+system: |
+  Tu contrôles un jeu de données de recherche documentaire. On te donne une question et UN
+  passage d'un document technique. Réponds en JSON selon le schéma.
+  - question_ok : false si la question est vague ou ne précise pas de quoi elle parle
+    (ex. « Les flèches dans la figure montrent quoi ? », « Que faut-il vérifier ? »),
+    ou absurde. true sinon.
+  - answers : true si le passage contient la réponse à la question (même en anglais, même
+    avec d'autres mots). false s'il parle seulement du même sujet sans donner la réponse.
+  Lis TOUT le passage : la réponse peut être à la fin (une valeur, une étape d'une procédure).
+  « Contient la réponse » veut dire qu'un technicien trouverait la réponse en le lisant.
+user: |
+  QUESTION : {question}
+
+  PASSAGE :
+  {passage}

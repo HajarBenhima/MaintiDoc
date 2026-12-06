@@ -13,3 +13,7 @@ data/pdfs/*
 # Photos de test (Wikimedia, voir scripts/fetch_test_photos.py) et photos envoyées
 data/photos_test/
 data/uploads/
+# Jeu de données du reranker (contient le texte des manuels) et modèles entraînés
+data/reranker/
+models/
+mlruns/

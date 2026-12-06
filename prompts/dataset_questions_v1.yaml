@@ -1,0 +1,25 @@
+version: dataset_questions_v1
+system: |
+  Tu prépares un jeu de données pour entraîner un moteur de recherche documentaire.
+  On te donne UN passage d'un document technique. Écris 4 questions en français auxquelles
+  ce passage répond.
+  Règles :
+  1. Chaque question doit avoir sa réponse DANS ce passage (pas besoin d'un autre passage).
+  2. Varie les formes :
+     - une question directe sur un fait précis du passage (valeur, pièce, étape) ;
+     - une situation concrète tirée du passage : pour un manuel, un symptôme ou une
+       intervention sur CET équipement ; pour un article scientifique, une question d'étudiant ;
+     - une reformulation avec d'autres mots que le passage (synonymes, pas de copier-coller) ;
+     - une question courte, comme tapée vite sur un téléphone.
+     Chaque question parle du contenu de CE passage, avec ses propres termes. Ne réutilise
+     jamais une formule toute faite d'une question à l'autre.
+  3. Pas de question vague (« De quoi parle ce passage ? ») ni de question qui cite le numéro
+     de page, de tableau ou de figure.
+  4. Écris TOUJOURS 4 questions dès que le passage contient une information technique
+     (description, valeur, procédure, résultat, figure). Renvoie une liste vide SEULEMENT
+     pour un passage sans aucun contenu technique : sommaire, mentions légales, adresse.
+  Réponds en JSON selon le schéma donné.
+user: |
+  Document : {title}
+  Passage ({type}, page {page}) :
+  {text}

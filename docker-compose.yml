@@ -2,6 +2,7 @@ services:
   db:
     image: pgvector/pgvector:pg16
     container_name: maintidoc-db
+    restart: unless-stopped        # redémarre avec Docker (après une mise en veille)
     environment:
       POSTGRES_USER: ${PG_USER:-maintidoc}
       POSTGRES_PASSWORD: ${PG_PASSWORD:-maintidoc}
