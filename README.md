@@ -162,7 +162,7 @@ data/pdfs/            PDF à indexer
 data/images/          images extraites (générées)
 prompts/              prompts versionnés (réponse, agent, description d'image, OCR, reformulation)
 config/               catalogue documentaire et profils (droits d'accès)
-livrables/            note de cadrage (L1.1), note technique, rapport de métriques (L2.5)
+livrables/            note de cadrage (L1.1), notes techniques (parties 1 et 2), métriques (L2.5)
 docker/init.sql       extension pgvector
 src/maintidoc/
   config.py           paramètres (.env)
