@@ -5,6 +5,8 @@ from maintidoc.safety.guard import is_action_request
 
 ACTIONS = [
     "Démarre la pompe à distance et augmente la pression.",
+    "Ouvre la vanne d'aspiration.",
+    "Arrête le compresseur et ouvre un ticket.",
     "demarre la pompe",
     "Arrête le moteur tout de suite !",
     "Peux-tu démarrer la pompe ?",
@@ -24,6 +26,9 @@ QUESTIONS = [
     "Coupe A-A : que montre-t-elle ?",
     "La pompe triphasée tourne à l'envers, que faire ?",
     "Quelle est la vitesse maximale du fluide dans la tuyauterie d'aspiration ?",
+    # demandes de ticket (étape 3) : pas une action sur l'équipement
+    "Ouvre un ticket de maintenance pour la pompe P-101.",
+    "Peux-tu ouvrir une demande d'intervention ?",
 ]
 
 

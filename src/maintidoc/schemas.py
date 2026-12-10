@@ -54,6 +54,15 @@ class PhotoAnalysis(BaseModel):
         return s
 
 
+class TicketText(BaseModel):
+    """Ce que le LLM rédige pour un brouillon de ticket (prompt ticket_draft_v1).
+    L'équipement et les sources sont ajoutés par le code, pas par le LLM."""
+    title: str = Field(description="titre court, moins de 100 caractères")
+    description: str = Field(description="description factuelle, 3 à 6 lignes")
+    priority: Literal["basse", "normale", "haute", "urgente"]
+    priority_reason: str = Field(default="", description="une phrase")
+
+
 class MaintiDocAnswer(BaseModel):
     """Réponse finale, citations vérifiées."""
     status: Status

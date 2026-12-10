@@ -17,3 +17,6 @@ data/uploads/
 data/reranker/
 models/
 mlruns/
+# Étape 3 : base de maintenance fictive et points de reprise du graphe (recréés par script)
+data/maintenance.db
+data/graph_checkpoints.db*

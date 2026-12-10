@@ -6,6 +6,9 @@ from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
+# Le client MCP lance le serveur dans un sous-processus : sans cette ligne, les tokenizers
+# Hugging Face affichent un avertissement à chaque appel.
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 PG = dict(
     host=os.getenv("PG_HOST", "localhost"),
@@ -64,6 +67,18 @@ CHUNK_OVERLAP = 64
 # Pages OCR (tableaux de dépannage...) : passages plus courts, une cause/action par passage
 OCR_CHUNK_SIZE = 160
 OCR_CHUNK_OVERLAP = 20
+
+
+# Étape 3 : base de maintenance (fictive), serveur MCP, graphe LangGraph
+MAINTENANCE_DB = PROJECT_ROOT / "data" / "maintenance.db"
+GRAPH_CHECKPOINTS = PROJECT_ROOT / "data" / "graph_checkpoints.db"
+# Secret des jetons (identité et approbation). Jamais dans Git ni dans les prompts.
+MAINTIDOC_SECRET = os.getenv("MAINTIDOC_SECRET", "")
+# Budgets du graphe, appliqués dans le code. Le guide vise 60 s avec un GPU ; sur notre CPU
+# un seul appel au LLM prend 30 à 60 s, d'où une limite plus haute par défaut.
+GRAPH_MAX_MCP_CALLS = int(os.getenv("GRAPH_MAX_MCP_CALLS", "3"))
+GRAPH_MAX_LLM_CALLS = int(os.getenv("GRAPH_MAX_LLM_CALLS", "6"))
+GRAPH_MAX_SECONDS = int(os.getenv("GRAPH_MAX_SECONDS", "300"))
 
 
 def load_prompt(name: str) -> dict:

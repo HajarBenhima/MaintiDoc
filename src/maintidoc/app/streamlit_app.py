@@ -19,7 +19,10 @@ UPLOAD_DIR = PROJECT_ROOT / "data" / "uploads"      # photos envoyées (non vers
 
 st.set_page_config(page_title="MaintiDoc", page_icon=":material/build:", layout="wide")
 
-MODES = {"Agent": "Choisit ses outils de recherche et garde le fil de la conversation",
+GRAPH = "Graphe + tickets"
+MODES = {GRAPH: "Parcours contrôlé : historique de l'équipement, brouillon de ticket, "
+                "approbation",
+         "Agent": "Choisit ses outils de recherche et garde le fil de la conversation",
          "RAG simple": "Une recherche, puis une réponse"}
 EXAMPLES = {
     "pentair_pompe_centrifuge_F00637": [
@@ -115,6 +118,7 @@ st.html("""
 .st-key-answer-pending::after { background-image:
   url("data:image/svg+xml;base64,{BOT_THINKING}"); }
 [class*="st-key-answer-"] p, [class*="st-key-answer-"] li { color: #1F2A33; }
+[class*="st-key-answer-"] button[kind="primary"] p { color: #FFFFFF; }
 [class*="st-key-answer-"] h1, [class*="st-key-answer-"] h2,
 [class*="st-key-answer-"] h3 { font-size: 1.25rem; padding: .6rem 0 .2rem; }
 .st-key-answer-pending { width: fit-content; padding: .6rem 1.3rem; }
@@ -186,6 +190,23 @@ with st.sidebar:
     st.subheader(":material/tune: Mode de réponse")
     mode = st.radio("Mode de réponse", list(MODES), captions=list(MODES.values()),
                     label_visibility="collapsed")
+    equipment = None
+    if mode == GRAPH:
+        from maintidoc.app.graph_panel import equipment_list
+        st.subheader(":material/precision_manufacturing: Équipement")
+        try:
+            machines = [e for e in equipment_list(user) if e["doc_name"] in available]
+        except Exception as e:                  # serveur MCP indisponible
+            machines = []
+            st.error(f"Serveur de maintenance (MCP) inaccessible.\n\n{e}")
+        equipment = st.selectbox(
+            "Équipement", [None] + machines, key=f"equip_{user}", label_visibility="collapsed",
+            format_func=lambda e: "Aucun (question générale)" if e is None
+            else f"{e['id']} — {e['name']}",
+            help="Liste fournie par le serveur MCP selon vos droits. Nécessaire pour "
+                 "consulter l'historique ou préparer un ticket.")
+        if equipment:
+            st.caption(f":material/location_on: {equipment['location']}")
     st.button("Nouvelle conversation", icon=":material/restart_alt:", width="stretch",
               on_click=reset_conversation)
 
@@ -284,6 +305,9 @@ def show_answer(i: int, msg: dict):
         st.markdown(msg["content"])
         if msg.get("extra"):
             show_sources(msg["extra"])
+            if msg["extra"].get("graph"):
+                from maintidoc.app.graph_panel import show_graph
+                show_graph(i, msg, user, is_last=i == len(st.session_state.history) - 1)
 
 
 for i, msg in enumerate(st.session_state.history):
@@ -306,7 +330,7 @@ if not st.session_state.history:
                 pending = ex
 
 sent = st.chat_input("Posez votre question technique, ou joignez une photo de l'équipement",
-                     disabled=not doc_names, accept_file=True,
+                     disabled=not (doc_names or equipment), accept_file=True,
                      file_type=["jpg", "jpeg", "png", "webp"])
 q, photo = pending, None
 if sent:
@@ -319,7 +343,11 @@ if q or photo:
     show_question(q, photo)
     with st.container(key="answer-pending"):
         with st.spinner("Analyse de la photo" if photo else "Recherche dans la documentation"):
-            if mode == "Agent":
+            if mode == GRAPH:
+                from maintidoc.app.graph_panel import ask_graph
+                thread = f"{user}:{st.session_state.session_id}:{len(st.session_state.history)}"
+                r = ask_graph(q, user, thread, equipment, doc_names, photo)
+            elif mode == "Agent":
                 from maintidoc.agent.agent import ask
                 from maintidoc.rag.pipeline import read_photo, with_photo
                 analysis, r = read_photo(photo, q) if photo else (None, None)

@@ -1,10 +1,10 @@
-# MaintiDoc — V1 (Étape 1 : RAG agentique multimodal)
+# MaintiDoc — assistant documentaire de maintenance
 
 Assistant documentaire pour techniciens de maintenance. Il répond à partir de PDF
 (texte, tableaux, images) avec des références vérifiables (document, page, élément).
 Il ne pilote aucun équipement et ne remplace pas un technicien habilité.
 
-Stack : LlamaIndex + PyMuPDF · BGE-M3 · CLIP · PGVector (PostgreSQL) · Qwen3-VL via Ollama · LangChain · Streamlit · FastAPI.
+Stack : LlamaIndex + PyMuPDF · BGE-M3 · CLIP · PGVector (PostgreSQL) · Qwen3-VL via Ollama · LangChain · LangGraph · MCP · Streamlit · FastAPI.
 
 ## Installation
 
@@ -81,7 +81,7 @@ Vidéo de la Partie I (2 min) : [livrables/demo_partie1_MaintiDoc.mp4](livrables
 Indexation d'un PDF, question sur un tableau, sur une figure, mode agent, question de suivi,
 refus d'une demande d'action, question hors documents, droits d'accès.
 
-## Étape 2 (en cours) : recherche hybride et sorties structurées
+## Étape 2 : recherche hybride et sorties structurées
 
 **Recherche hybride** (`retrieval/hybrid.py`, activée par `USE_HYBRID=true`) :
 1. trois recherches : BGE-M3 sur la question, BGE-M3 sur sa traduction anglaise, CLIP
@@ -121,6 +121,33 @@ reranker sur CPU (15 min) -> `models/reranker-maintidoc-v1`, suivi dans MLflow.
 Sur le lot de test : Recall@5 0,765 -> 0,815 ; réponses qui citent le bon passage 57 % -> 68 %.
 Pour l'utiliser : `RERANKER_MODEL=models/reranker-maintidoc-v1` dans `.env`.
 
+## Étape 3 : workflow LangGraph et serveur MCP de maintenance
+
+**Serveur MCP** (`maintenance/`, transport stdio) : une petite base SQLite de démonstration
+(équipements P-101, P-102, C-201, interventions, tickets) exposée par 4 outils :
+`list_equipment`, `get_equipment_history`, `get_open_tickets`, `create_ticket`.
+Le serveur vérifie tout lui-même, à chaque appel :
+- identité signée (HMAC, clé `MAINTIDOC_SECRET` dans `.env`) ;
+- droits : un technicien ne voit que les équipements de ses groupes ;
+- `create_ticket` exige un jeton d'approbation lié à l'utilisateur et au contenu exact du
+  ticket : un ticket modifié après approbation est refusé ;
+- un même ticket approuvé n'est créé qu'une fois (idempotence) ;
+- chaque appel, accepté ou refusé, est écrit dans le journal `audit`.
+
+**Workflow** (`graph/workflow.py`) : accès → analyse (photo, intention) → recherche →
+historique MCP → réponse citée → brouillon de ticket → **approbation humaine** (pause du
+graphe, `interrupt`) → création. Le technicien approuve, modifie (nouvelle validation
+obligatoire) ou annule. L'état est sauvegardé (`data/graph_checkpoints.db`) : on peut
+reprendre après un redémarrage. Limites fixées dans le code : 3 appels MCP, 6 appels au
+modèle, 300 s. Les données MCP sont traitées comme des données, jamais comme des
+instructions (une intervention piégée sur C-201 sert de test).
+
+Dans l'interface : mode « Graphe + tickets », puis choisir l'équipement dans la barre latérale.
+
+```bash
+python scripts/demo_etape3.py         # démo complète (L3.6) ; --ask pour approuver soi-même
+```
+
 ## Utilisation
 
 ```bash
@@ -134,7 +161,7 @@ streamlit run src/maintidoc/app/streamlit_app.py
 # API (optionnel) — chaque requête indique un profil : ?user=tech_pompes
 uvicorn maintidoc.api.main:app --reload
 
-# Tests unitaires (extraction, garde-fou, droits d'accès)
+# Tests unitaires (extraction, garde-fou, droits, MCP, workflow)
 pytest
 
 # Évaluation des questions de référence (rapport dans reports/)
@@ -160,7 +187,7 @@ docker exec -it maintidoc-db psql -U maintidoc -c \
 ```
 data/pdfs/            PDF à indexer
 data/images/          images extraites (générées)
-prompts/              prompts versionnés (réponse, agent, description d'image, OCR, reformulation)
+prompts/              prompts versionnés (réponse, agent, images, OCR, ticket…)
 config/               catalogue documentaire et profils (droits d'accès)
 livrables/            note de cadrage (L1.1), notes techniques (parties 1 et 2), métriques (L2.5)
 docker/init.sql       extension pgvector
@@ -172,12 +199,14 @@ src/maintidoc/
   retrieval/          stores · clip_encoder · search · hybrid (RRF + reranker)
   rag/                pipeline (RAG simple) · citations (vérification)
   agent/              outils + agent LangChain
+  graph/              workflow LangGraph (approbation humaine, budgets)
+  maintenance/        serveur et client MCP, base de maintenance, jetons signés
   vision/             photo de terrain : contrôle de qualité · analyse par le VLM
   api/main.py         FastAPI
   app/                interface Streamlit (+ avatars SVG animés)
   safety/guard.py     garde-fou : refus des demandes d'action sur un équipement
   llm.py              accès au LLM local (Ollama)
-scripts/              évaluations (questions, recherche), tests d'accès, photos de test
+scripts/              évaluations, tests d'accès, photos de test, démo de l'étape 3
 reports/              rapports d'évaluation et de tests d'accès
 tests/                tests + questions de référence
 ```

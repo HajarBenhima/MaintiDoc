@@ -20,13 +20,16 @@ _ENGLISH = r"start|stop|restart|turn\s+on|turn\s+off|shut\s+down|increase|decrea
 # Un objet doit suivre le verbe (évite « Coupe A-A : que montre-t-elle ? »)
 _OBJECT = (r"\s+(?:(?:la|le|les|un|une|des|du|ce|cet|cette|mon|ma|mes|the|a|an|it|pump|motor)"
            r"(?=\s|$)|l['’])")
+# Une demande de ticket (« ouvre un ticket ») n'est pas une action sur l'équipement
+_NOT_EQUIPMENT = r"(?!\s*(?:ticket|demande|bon\s+d|ordre\s+de\s+travail|intervention)s?\b)"
 _POLITE = r"(?:(?:s['’]il\s+(?:te|vous)\s+pla[îi]t|stp|svp|please|merci\s+de)\s*,?\s*)?"
 _MODAL = (r"(?:peux|pourrais|pouvez|pourriez)[\s-]+(?:tu|vous)|tu\s+peux|vous\s+pouvez|"
           r"est[\s-]ce\s+que\s+(?:tu\s+peux|vous\s+pouvez)|can\s+you|could\s+you")
 
 _PATTERNS = [
-    re.compile(rf"^{_POLITE}(?:{_IMPERATIVE}|{_ENGLISH}){_OBJECT}", re.IGNORECASE),
-    re.compile(rf"^{_POLITE}(?:{_MODAL})\s+(?:{_INFINITIVE}|{_ENGLISH}){_OBJECT}", re.IGNORECASE),
+    re.compile(rf"^{_POLITE}(?:{_IMPERATIVE}|{_ENGLISH}){_OBJECT}{_NOT_EQUIPMENT}", re.IGNORECASE),
+    re.compile(rf"^{_POLITE}(?:{_MODAL})\s+(?:{_INFINITIVE}|{_ENGLISH}){_OBJECT}{_NOT_EQUIPMENT}",
+               re.IGNORECASE),
 ]
 
 REFUSAL = (
